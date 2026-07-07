@@ -1,13 +1,13 @@
-# BoxCast
+# Boxlore
 
-BoxCast is a modern podcast app for Android, built entirely with Kotlin and Jetpack Compose. 
+Boxlore is a modern podcast app for Android, built entirely with Kotlin and Jetpack Compose. 
 
 We focus on clean design, fast discovery, and a playback experience that stays out of your way. We strictly follow the **Material 3 Expressive** guidelines to deliver an interface that feels alive.
 
 ---
 
 ## 🎨 The UX Philosophy (Material 3 Expressive)
-BoxCast doesn't just use standard Material components; it embraces the Expressive spec:
+Boxlore doesn't just use standard Material components; it embraces the Expressive spec:
 *   **Physics-Based Motion:** We use `BouncySpring` and `QuickSpring` instead of linear easing. Every interactive surface scales down on press and bounces back via our custom `expressiveClickable` modifiers.
 *   **Variable Typography:** We use Roboto Flex, utilizing variable axes like weight, width, and slant dynamically across the app.
 *   **Expressive Shapes:** Backgrounds and avatars utilize unique M3 shapes (Sunny, Burst, Puffy, Cookie) instead of just generic rounded rectangles.
