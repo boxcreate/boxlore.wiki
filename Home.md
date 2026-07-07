@@ -15,34 +15,34 @@ Boxlore strictly adheres to the **Material 3 Expressive** guidelines to deliver 
 
 ---
 
-## 🎧 Feature Matrix
+## 🎧 Core Features
 
-### 1. The Home Feed & Mixtape Ingestion
-*   **Dynamic Time Blocks:** Adapts content suggestions dynamically depending on when you open the app (Morning briefing, Afternoon study sessions, Evening chill feeds).
-*   **Mixtape Curation:** Custom smart queue that merges recently played shows, new release notifications, and recommended topics.
-*   **Mosaic Layouts:** Staggered grids organize feeds organically rather than using rigid columns, scaling elegantly based on device form factor.
+### 🎙️ The Boxlore Brief (Daily AI Briefing)
+A personalized, AI-generated daily news briefing ("The Boxlore Brief") customized for the user's selected region (supporting US, UK, India, and France). The briefing is served as a custom audio episode, enriched with:
+*   **Synchronized Live Transcripts:** Follow along with the AI narration in real-time.
+*   **Interactive Audio Chapters:** Clickable news segments that let you skip directly to the stories you care about.
 
-### 2. Semantic Search & AI Exploration
-*   **Vector Search Engine:** Leverages Qdrant Cloud vector embeddings to perform conceptual searches. You can search by abstract topic ideas (e.g., *"unexplained disappearances at sea"*) rather than exact keyword matches.
-*   **Featured Results:** Top-matching semantic results are highlighted on the Explore tab with a prominent `FEATURED RESULT` badge.
-*   **Local Hybrid Indexing:** Combines local SQLite FTS5 database indices for instant offline matching with live Podcast Index API fetches for global coverage.
+### 🃏 Curiosity Cards (Interactive Discovery Deck)
+An interactive swipeable deck of cards on the Explore tab designed to gamify podcast discovery. 
+*   Rather than displaying dry episode lists, the deck presents mind-bending, curiosity-inducing questions and hooks (e.g., *"How did a sitting Prime Minister vanish while swimming?"*).
+*   Users can swipe through cards, view matching episodes, and start playing content immediately.
 
-### 3. Podcasting 2.0 Core Compliance
-*   **Synchronized Live Transcripts:** Displays scrollable, time-synced transcripts for supported episodes. Tapping a transcript line instantly seeks the audio player to that exact word.
-*   **Seekbar Chapters:** Generates clickable, visual notches along the progress bar denoting chapter changes, displaying current chapter titles dynamically.
-*   **16:9 Video Podcast Support:** Detects video streams and locks orientation-locked video players inline, adapting composition grids dynamically.
+### 🧠 Semantic Search (Concept Matching)
+A search engine powered by Qdrant Cloud vector embeddings. 
+*   Users can search using abstract ideas or natural language questions (e.g., *"mysteries of the deep ocean"* or *"how the brain processes music"*) instead of typing exact keywords.
+*   The most relevant matching episode is highlighted as a **FEATURED RESULT** at the top of the search stack.
 
-### 4. Smart Library & Downloads
-*   **Collapsible Downloads Sheet:** Grouped downloads categorized by status (Downloading, Paused, Completed).
-*   **Batch Operations:** Multi-select capabilities allowing users to bulk-pause, resume, or delete downloaded episodes with a single tap.
-*   **Disk Preservation:** Background worker that periodically cleans up stale or fully listened cached files.
+### 🎬 Podcasting 2.0 Compliance
+*   **Clickable Transcripts:** Real-time scrolling transcriptions that follow along with the audio playback, allowing users to jump directly to any spoken word by clicking on the text.
+*   **Notched Seekbars:** Circular and inline seekbars with notches indicating chapter changes.
+*   **Video Podcast Support:** Detects video streams and locks orientation-locked video players inline, adapting composition grids dynamically.
 
-### 5. Customization & Backup
-*   **Region-Specific Feeds:** Built-in country/region selector supporting profiles like US, UK/GB, and India/IND. Highlights react dynamically during onboarding and settings.
-*   **Reactive JSON Backup & Restore:** Import and export app subscriptions and preferences. Restoring a JSON file triggers an immediate, reactive UI recreation so settings load instantly without requiring a manual app relaunch.
+### ⬇️ Smart Download Manager
+A collapsible, multi-select download panel for batch queue operations (bulk pause, resume, delete) coupled with an automated background worker that cleans up fully-played files to keep local device storage clean.
 
 ---
 
-## 📊 Telemetry & Optimization
-*   **Anonymized PostHog Telemetry:** Firebase Analytics has been replaced in favor of a clean PostHog migration. It records anonymous playback milestones, onboarding sheets, and user flow metrics to refine recomendation algorithms.
-*   **No Stale Caching:** Edge proxies automatically resolve track redirects (removing nested redirects like Chartable, Podtrac, OP3, etc.) to serve sanitized, playable direct audio URLs to the client.
+## 🌐 Hybrid Edge Architecture
+Boxlore uses a custom **Cloudflare Worker (TypeScript)** proxy sitting at the edge, backed by a **Turso (distributed SQLite)** database.
+*   **Edge Database for Speed (`/trending`)**: Trending charts and briefing metadata are scraped daily and stored in Turso, serving immediate edge-renders.
+*   **No Stale Caching:** Edge proxies automatically resolve track redirects (removing nested tracker redirects like Chartable, Podtrac, OP3, etc.) to serve sanitized, playable direct audio URLs to the client.
