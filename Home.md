@@ -107,5 +107,3 @@ Detailed technical specifications and operational manuals are organized across t
   Deep dive into the local-first personalization model: LinUCB contextual bandits, feature vector formulation, exponential taste decay meters, exposure tracking, and cold-start fallback strategies.
 * **[Catalog Sync & Ingestion](Catalog-Sync-and-Ingestion)**  
   Overview of the catalog sync pipeline running on dedicated VPS infrastructure: staged data processing (01–07), Qdrant vector space integration, Turso paging strategies, and Firebase RTDB new-episode notifications.
-* **[Developer Guide](Developer-Guide)**  
-  Environment prerequisites (JDK 17), build commands, unit testing suites, static analysis, code style mandates (<1000 lines rule, solid M3 surfaces), and contribution workflows.

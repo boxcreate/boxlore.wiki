@@ -23,10 +23,4 @@
 
 ---
 
-#### Engineering & Operations
-* **[Developer Guide](Developer-Guide)**
-* **[Testing & Quality Gates](Developer-Guide#5-testing-strategy--quality-gates)**
-
----
-
 <sub>**boxlore** · Local-First Podcast Platform</sub>
