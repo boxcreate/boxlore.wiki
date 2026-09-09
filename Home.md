@@ -1,6 +1,6 @@
 # boxlore Documentation
 
-Welcome to the official technical documentation and architecture wiki for **boxlore**, an advanced, privacy-first, local-first podcast client engineered for the Android platform.
+Welcome to the official technical documentation and architecture wiki for **boxlore**, an advanced, local-first podcast client engineered for the Android platform.
 
 **boxlore** combines modern Android engineering patterns—including Jetpack Compose, AndroidX Media3 (ExoPlayer), Room Database, and Kotlin Coroutines/Flow—with an on-device contextual recommendation engine, comprehensive Podcasting 2.0 support, and resilient offline synchronization.
 
@@ -8,10 +8,10 @@ Welcome to the official technical documentation and architecture wiki for **boxl
 
 ## Architectural Principles
 
-1. **Local-First & Privacy-Preserving**  
-   User profiles, listening history, subscriptions, and behavioral signals are stored and processed strictly on the local device. There is no cloud database storing individual user listening habits.
+1. **Local-First Architecture**  
+   Subscriptions, listening history, custom folders, queue states, and downloaded media reside directly in on-device SQLite databases and data stores, ensuring high responsiveness and offline reliability.
 2. **On-Device Contextual Personalization**  
-   Recommendations are computed locally using an on-device LinUCB (Linear Upper Confidence Bound) bandit algorithm paired with exponential-decay taste meters, avoiding server-side profiling while delivering adaptive discovery.
+   Recommendations are computed locally using an on-device LinUCB (Linear Upper Confidence Bound) bandit algorithm paired with exponential-decay taste meters, adapting discovery dynamically directly on the device.
 3. **Strict Material 3 Design System**  
    Constructed with solid Material 3 surfaces (avoiding unstable translucent or glassmorphic elements), dynamic palette extraction for album art luminescence, physics-based springs, and adaptive layouts optimized for mobile displays.
 4. **Podcasting 2.0 Standards Compliance**  

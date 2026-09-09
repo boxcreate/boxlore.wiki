@@ -69,9 +69,9 @@ Listeners can customize metadata for subscribed shows to personalize their libra
 │ ────────────────────────●────────────────────────────────── │
 │                                                             │
 │ Synced Transcript:                                          │
-│ "In this segment, we explore how on-device LinUCB bandits   │
-│  balance exploration with user exploitation without         │
-│  transmitting sensitive telemetry to remote servers."       │
+│ "In this segment, we explore how modern distributed systems │
+│  handle real-time streaming audio and synchronized data     │
+│  across edge networks."                                     │
 │                                                             │
 │ [Words highlight synchronously — click any word to seek]    │
 └─────────────────────────────────────────────────────────────┘

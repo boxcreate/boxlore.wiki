@@ -1,19 +1,17 @@
 # Recommendation & Ranking
 
-**boxlore** incorporates a state-of-the-art, **on-device personalization system** that tailors podcast discovery and automated queue generation to individual listening habits while preserving strict user privacy.
+**boxlore** incorporates an **on-device personalization system** that tailors podcast discovery and automated queue generation to individual listening habits.
 
 ---
 
 ## Architectural Philosophy
 
-Traditional media streaming platforms upload granular telemetry (every tap, skip, and pause) to central servers to train centralized recommendation graphs. **boxlore** rejects this model:
+The personalization system is structured with a clear division of responsibility between candidate retrieval and on-device scoring:
 
-1. **Stateless Edge API:**  
-   The external API endpoints are completely stateless. They serve candidate pools based on public charts, categories, daypart curation, and vector similarity without knowing who is requesting them.
-2. **Stateful Local Device:**  
-   The personalization engine lives exclusively on the user's Android device inside `:core:ranking`. All learning models, taste meters, exposure histories, and reward updates are stored in a dedicated local database (`adaptive_ranking_database`).
-3. **Zero Cloud User Profiles:**  
-   No cloud profile exists for the user. The learned model only leaves the device when the user explicitly exports an encrypted local backup.
+1. **Stateless Candidate API:**  
+   External API endpoints serve candidate pools based on public charts, categories, daypart curation, and vector similarity without server-side personalization.
+2. **On-Device Scoring Engine:**  
+   The personalization engine runs on the user's Android device inside `:core:ranking`. Learning models, taste meters, exposure histories, and reward updates are maintained locally in a dedicated database (`adaptive_ranking_database`) to re-rank candidate feeds in real time.
 
 ---
 
