@@ -1,99 +1,92 @@
 # Catalog Sync & Ingestion
 
-The **boxlore** catalog ingestion and search vectorization infrastructure is engineered to process hundreds of thousands of podcast feeds, compute semantic embeddings, and distribute fresh releases to mobile clients efficiently.
+Two jobs in this repository keep boxlore's catalog and alerts fresh. **Catalog sync** (`scripts/sync/`) refreshes charts, imports shows and episodes, and builds the vectors behind search by idea and recommendations. **Check New Episodes** (a GitHub Actions workflow) sends new-episode alerts for shows people follow.
+
+The repository's [scripts/README.md](https://github.com/boxcreate/boxlore/blob/master/scripts/README.md) is the source of truth for both. This page summarises it.
 
 ---
 
-## Architecture Overview
+## Overview
 
 ```mermaid
 flowchart TB
-    subgraph Dedicated_VPS ["Dedicated Sync Infrastructure (Netcup VPS)"]
-        Cron["Systemd Timer / run-sync.sh"]
-        Pipeline["Staged Pipeline (01–07 Scripts)<br/>/opt/boxlore-sync/repo/scripts/sync/"]
-        Turso["Local Turso Edge SQLite<br/>/opt/boxlore-stack (sqld)"]
-        Qdrant["Local Qdrant Vector DB<br/>/opt/boxlore-stack (qdrant)"]
-        Embedder["Local BGE / Qwen Embedding Models"]
+    subgraph Private_Runner ["Catalog sync (private runner, outside GitHub Actions)"]
+        Pipeline["Staged pipeline<br/>scripts/sync/01–07"]
+        Turso["Turso (catalog database)"]
+        Embedder["Embedding provider<br/>bge (default) or qwen"]
+        Qdrant["Qdrant (episode and show vectors)"]
 
-        Cron --> Pipeline
         Pipeline <--> Turso
         Pipeline --> Embedder
         Embedder --> Qdrant
     end
 
-    subgraph GitHub_Actions ["Lightweight GitHub Actions Runner"]
-        EpisodeCheck["new-episode-check.yml (~30 min cron)<br/>scripts/check-new-episodes.js"]
+    subgraph GitHub_Actions ["GitHub Actions"]
+        EpisodeCheck["new-episode-check.yml (every 30 min)<br/>scripts/check-new-episodes.js"]
         RTDB["Firebase Realtime Database<br/>tracked_podcasts/{podcastIndexId}"]
-        FCM["Firebase Cloud Messaging (FCM)"]
+        FCM["Firebase Cloud Messaging<br/>topic new_ep_{id}"]
 
         EpisodeCheck <--> RTDB
         EpisodeCheck --> FCM
     end
 
-    subgraph Client ["Android Client (boxlore)"]
-        App["boxlore App"]
-    end
+    API["boxlore API (private)"]
+    App["boxlore app"]
 
+    Turso -.-> API
+    Qdrant -.-> API
+    API -.->|"candidates, search results"| App
     FCM --> App
-    Turso -.->|Stateless Feeds| App
-    Qdrant -.->|Semantic Search Hits| App
 ```
 
 > [!IMPORTANT]
-> **Execution Environment Notice:**  
-> The catalog data pipeline **does not** run on GitHub Actions (the historical `sync-pi-data.yml` workflow has been permanently sunset). The live catalog and vectorization jobs execute exclusively on the dedicated Netcup VPS runner at `/opt/boxlore-sync/`.
+> Catalog sync does **not** run on GitHub Actions; the old `sync-pi-data` workflow was removed. Pushing code does not deploy it. Changes to `scripts/sync/` or `scripts/package.json` need a separate deployment to the runner.
 
 ---
 
-## 1. Staged Catalog Pipeline (`01`–`07`)
+## 1. Staged catalog pipeline
 
-The primary catalog ingestion suite runs on a systemd timer on the VPS. It executes sequentially through 7 discrete stages:
+The pipeline runs in stages. Countries, tiers, check cadence, the embedding provider and budgets are set in `scripts/sync/lib/config.js`.
 
-| Stage | Script | Purpose & Operations |
+| Stage | Script | What it does |
 | :--- | :--- | :--- |
-| **01** | `01-refresh-charts.js` | Scrapes Apple Podcasts top charts across configured country storefronts (US, UK, IN, FR, DE, CA, AU, JP, etc.). Records iTunes rankings. |
-| **02** | `02-import-podcasts.js` | Ingests new shows discovered from charts into Turso SQLite. Queries the Podcast Index API to resolve feeds and publisher metadata. |
-| **03** | `03-sync-episodes.js` | Discovers newly published episodes for tracked shows. Enqueues fresh episode IDs into the durable tip queue (`ep_vec_tip_queue`) for vectorization. |
-| **04** | `04-vectorize.js` | Extracts clean textual descriptions, formats semantic context, generates vector embeddings, and writes payloads to Qdrant. Drains the tip queue first. |
-| **05** | `05-cleanup.js` | Prunes stale records and enforces per-storefront episode vector caps (`scripts/sync/lib/episode-caps.js`) to keep index sizes bounded. |
-| **06** | `06-curate-daily.js` | Evaluates news candidates and synthesizes the candidate pool for the daily regional audio briefing. |
-| **07** | `07-record-stats.js` | Computes pipeline telemetry, vector counts, database row metrics, and records execution summaries. |
+| **01** | `01-refresh-charts.js` | Refreshes Apple Podcasts top charts for the configured storefronts |
+| **02** | `02-import-podcasts.js` | Imports new chart shows and resolves their feeds through the Podcast Index API |
+| **03** | `03-sync-episodes.js` | Finds new episodes for tracked shows and adds their IDs to the tip queue (`ep_vec_tip_queue`) |
+| **04** | `04-vectorize-episodes.js` | Embeds episode text and writes vectors, draining the tip queue first |
+| **05** | `05-vectorize-shows.js` | Embeds one vector per show for chart shows that need one |
+| **06** | `06-cleanup-non-chart.js` | Removes shows that have been off every chart for a grace period, then trims each show's episode vectors to its cap |
+| **07** | `07-record-stats.js` | Records pipeline and database statistics |
+
+**Storefronts:** US, India, UK and France are checked on the core cadence. Germany, the Netherlands, Singapore, Spain, Brazil, Russia and Indonesia are checked less often.
 
 ---
 
-## 2. Vectorization & Search Space (Qdrant)
+## 2. Vectors and search
 
-Semantic topic discovery (concept matching on the Explore screen) is powered by **Qdrant**:
-
-1. **Embedding Models:**  
-   The VPS hosts an on-premise embedding service utilizing `bge` (BAAI General Embedding) or `qwen` models. Text descriptions are sanitized, stripped of HTML/markdown tags, and normalized before vector generation.
-2. **Tip-First Priority Queue:**  
-   To minimize latency between an episode being published and its appearance in semantic search, stage 3 writes fresh episode IDs to `ep_vec_tip_queue` in Turso. Stage 4 drains this tip lane first before processing historical backfills.
-3. **Payload Sanitization:**  
-   Before vectors and metadata payloads are persisted to Qdrant, non-scalar types are stripped (`scripts/sync/lib/scalars.js`) to guarantee strict JSON serialization compatibility.
+* **Embedding providers:** `scripts/sync/lib/embedder.js` supports `bge` (the default) and `qwen`. Description text is cleaned before embedding (`lib/text.js`).
+* **Tip-first queue:** stage 3 writes fresh episode IDs to `ep_vec_tip_queue`, and stage 4 drains that lane before any backfill, so new episodes reach search sooner.
+* **Episode caps:** `lib/episode-caps.js` keeps the number of episode vectors per show bounded, per storefront.
+* **Clean payloads:** `lib/scalars.js` strips non-scalar values before writing to Qdrant or Turso.
 
 ---
 
-## 3. Database Paging & Index Rules (Turso)
+## 3. Database paging and index rules
 
-The sync pipeline connects to Turso (distributed SQLite):
-
-* **Paged Queries (`fetchAllPaged`):**  
-  To prevent HTTP `RESPONSE_TOO_LARGE` errors, wide `SELECT` queries are strictly paged in batches across primary keys (`scripts/sync/lib/turso-page.js`).
-* **Index Integrity Rules:**  
-  In the Turso schema, `c.itunes_id` in the charts table is stored as `TEXT`. Scripts must **never** join or filter using `CAST(c.itunes_id AS INTEGER)` because casting disables SQLite index utilization and causes massive CPU/IO spikes. Normalization is always performed in memory or with `c.itunes_id = CAST(p.itunes_id AS TEXT)`.
+* **Always page large reads.** Wide `SELECT` queries go through `fetchAllPaged` (`lib/turso-page.js`) or country and category pages, to avoid `RESPONSE_TOO_LARGE` errors.
+* **Keep the chart index.** `charts.itunes_id` is `TEXT`. Casting it to `INTEGER` disables the index and inflates rows read. Use `c.itunes_id = CAST(p.itunes_id AS TEXT)`, `lib/chart-countries.js`, or page by `id` and normalise IDs in JavaScript.
+* **Respect Podcast Index limits.** `lib/podcast-index.js` keeps the Retry-After and global cooldown failsafes.
 
 ---
 
-## 4. Real-Time Episode Notifications (GitHub Actions)
+## 4. New-episode alerts (GitHub Actions)
 
-While catalog synchronization runs on the VPS, user-facing episode alert checks run via GitHub Actions:
+Alerts run separately from catalog sync.
 
-* **Workflow:** `.github/workflows/new-episode-check.yml` (runs on a 30-minute cron).
-* **Execution Script:** `scripts/check-new-episodes.js`.
-* **Registration Flow:**  
-  When a user enables notifications for a podcast in **boxlore**, the client writes the show's `podcastIndexId`, `title`, and optional HTTPS `feedUrl` to Firebase Realtime Database at `tracked_podcasts/{podcastIndexId}`.
-* **Bounded Polling:**  
-  For shows with direct RSS feeds, the checker downloads only the first **2 MB** of the feed—stopping as soon as the first complete `<item>` tag is encountered. This prevents downloading massive 20+ MB feeds every 30 minutes.
-* **Notification Dispatch:**  
-  When an episode GUID differs from the baseline in `scripts/data/episode-tracker.json`, an FCM push message is dispatched directly to subscribers' devices to trigger local notification display and background auto-downloads.
+* **Workflow:** `.github/workflows/new-episode-check.yml`, roughly every 30 minutes.
+* **Script:** `scripts/check-new-episodes.js` with `check-new-episodes-lib.js`.
+* **Registration:** when you turn on notifications for a show, the app writes `title`, `imageUrl` and an optional HTTPS `feedUrl` to Firebase Realtime Database at `tracked_podcasts/{podcastIndexId}`. Other fields are rejected.
+* **Checking feeds:** for a show with a tracked feed URL, the checker reads the whole feed, up to a 25 MB cap, because some feeds list the newest episode last. Other shows are checked through the Podcast Index API.
+* **State:** the last-notified state is committed to `scripts/data/episode-tracker.json`.
+* **Delivery:** a new release is sent to the show's FCM topic, for example `new_ep_<id>`. Background auto-download discovery is off by default and needs separate consent.
+* **Private feeds:** feed URLs stay in the Realtime Database and in push payloads, and the weekly backup workflow publishes them. This shared checker isn't suitable for private or premium feeds, so keep notifications off for those.

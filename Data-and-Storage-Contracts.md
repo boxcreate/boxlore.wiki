@@ -1,171 +1,151 @@
 # Data & Storage Contracts
 
-**boxlore** adheres to strict data ownership contracts and immutable storage identifiers to guarantee data integrity across updates, background WorkManager executions, and user-initiated backups.
+Your library lives on your phone. This page lists where boxlore stores it, which names must never change, and what a backup contains. The repository's [ARCHITECTURE.md](https://github.com/boxcreate/boxlore/blob/master/ARCHITECTURE.md) and the module READMEs are the source of truth; this page summarises them.
+
+An account is optional. With one, boxlore can also back up and sync your library through its servers. The recommendation guide notes that ranking state is uploaded only as part of an opt-in backup.
 
 ---
 
-## Storage Architecture Overview
-
-All user state and metadata reside in structured on-device storage layers:
+## Storage overview
 
 ```mermaid
 flowchart TB
-    subgraph Storage_Layers ["Local Device Storage"]
-        RoomMain["Room DB: boxlore_database (v36)<br/>Shows, Episodes, Folders, Queue, History"]
-        RoomRanking["Room DB: adaptive_ranking_database (v1)<br/>LinUCB Model Weights, Exposures, Taste Facets"]
-        DataStore["Jetpack DataStore: user_preferences<br/>App Preferences, Playback Controls, UI Config"]
-        SharedPrefs["SharedPreferences: boxlore_*<br/>Cache Flags, Widget Snapshots, Auto Art"]
-        DiskMedia["App-Specific Internal Disk Cache<br/>Downloaded Audio, Synced Transcripts, Chapters"]
+    subgraph Storage_Layers ["On the phone"]
+        RoomMain["Room: boxlore_database (v38)<br/>Shows, episodes, folders, queue, history, downloads"]
+        RoomRanking["Room: adaptive_ranking_database (v1)<br/>Ranking models, taste meters, exposures"]
+        DataStore["DataStore: user_preferences<br/>Appearance, playback, library and download settings"]
+        SharedPrefs["SharedPreferences: boxlore_* and others<br/>Caches, player state, widget snapshots"]
+        DiskMedia["App storage<br/>Downloaded audio, chapters and transcripts"]
     end
 ```
 
 ---
 
-## 1. Main Room Database (`boxlore_database`)
+## 1. Main Room database (`boxlore_database`)
 
-The primary relational store is managed by `BoxLoreDatabase` in `:core:database`.
+`BoxLoreDatabase` in `:core:database`.
 
-* **Database File:** `boxlore_database` (automatically renamed from legacy `boxcast_database` on application launch if detected).
-* **Current Schema Version:** `36`.
-* **Exported Schema:** Active schemas are committed under `core/database/schemas/`.
+* **File:** `boxlore_database`. Renamed from the legacy `boxcast_database` on launch when that file exists.
+* **Schema version:** 38. Exported schemas are committed under `core/database/schemas/`.
 
-### Core Entities & Relationships
+### Entities
 
-| Entity | Primary Key | Description & Key Fields |
+| Entity | Role |
+| :--- | :--- |
+| `PodcastEntity` | Shows you follow or have cached. Primary key `podcastId`; `isSubscribed`; your tag and icon in `customGenre` and `customGenreIcon` |
+| `FolderEntity` | Library folders. Primary key `folderId`; `displaySize`; `showPodcastGrid` |
+| `PodcastFolderCrossRef` | Which shows are in which folder |
+| `ListeningHistoryEntity` | Per-episode history, including `progressMs` and `isCompleted` |
+| `ListeningSessionEntity`, `ListeningRollupEntity` | Listening sessions and roll-ups for the history screen |
+| `QueueItem` | The queue. Auto-generated `id`; `contextType` is `MANUAL`, `AUTO_FILL` or `LORE` |
+| `QueueMetadataEntity` | Queue sequence, device origin and sync state |
+| `DownloadedEpisodeEntity` | Downloads: `sizeBytes`, `status`, `downloadId`, `isSmartDownloaded`, `downloadOrigin`, and cached chapter and transcript URLs |
+| `AutoDownloadShowEntity`, `AutoDownloadReleaseEntity` | Auto-download state per show and per release |
+| `RssEpisodeEntity` | Episodes of shows added by RSS feed. Primary key `episodeId`, a negative number |
+| `EpisodeSupplementEntity`, `EpisodeSupplementItemEntity` | Feed metadata and episodes for catalog shows whose directory listing is missing episodes |
+| `LocalEpisodeFeedEntity`, `LocalEpisodeEntity` | The local catalog of publisher-feed episodes for Podcast Index shows (`local_episode_feeds`, `local_episodes`) |
+
+### Folder sizes
+
+`FolderDisplaySize` defines `COMPACT` (1×1), `WIDE` (2×1), `FEATURED` (2×2), `LARGE` (2×3), `SHELF` (3×1), `PANEL` (3×2) and `SHOWCASE` (3×3). The folder editor offers Compact, Shelf, Panel and Showcase; the other values are kept so older folders still load.
+
+### Migrations
+
+Migrations run from `MIGRATION_12_13` to `MIGRATION_37_38`, plus a direct `MIGRATION_33_35` path. Recent steps:
+
+| Step | Change |
+| :--- | :--- |
+| 32 → 33 | `customGenre` and `customGenreIcon` on shows |
+| 33 → 34 | Folder and folder-membership tables; deleting a folder never deletes its shows |
+| 34 → 35 | `showPodcastGrid` on folders |
+| 35 → 36 | Chapter and transcript URLs on downloaded episodes |
+| 36 → 37 | Sync and tombstone columns on shows and history, and the `queue_metadata` table |
+| 37 → 38 | Auto-download tables and `downloadOrigin` |
+
+---
+
+## 2. Ranking database (`adaptive_ranking_database`)
+
+Owned by `:core:ranking` and separate from the main database. Schema version 1.
+
+* `AdaptiveModelEntity`: per-objective model state (`covariance`, `inverseCovariance`, `rewardVector`).
+* `PreferenceFacetEntity`: taste meters, stored as positive and negative evidence per facet.
+* `RankingExposureEntity`: what a surface showed and the features at that moment, kept until an action resolves it.
+
+How these are used: [Recommendation & Ranking](Recommendation-and-Ranking).
+
+---
+
+## 3. DataStore
+
+| Store | Owner | Holds |
 | :--- | :--- | :--- |
-| `PodcastEntity` | `id: String` | Subscribed and cached podcasts. Contains `title`, `author`, `feedUrl`, `imageUrl`, `subscribed`, `customGenre: String?`, and `customGenreIcon: String?`. |
-| `FolderEntity` | `id: String` (UUID) | User subscription folders. Contains `name`, `icon: String?`, `displaySize: String` (`COMPACT`, `FEATURED`, `SHELF`), `linkedGenre: String?`, `showPodcastGrid: Boolean`, and `createdAt: Long`. |
-| `PodcastFolderCrossRef` | `(folderId, podcastId)` | Many-to-many junction between folders and podcasts. Configured with `ForeignKey.CASCADE` on `folderId` so deleting a folder cleanly deletes references without removing the underlying podcasts. |
-| `ListeningHistoryEntity` | `episodeId: String` | Playback history log. Tracks `podcastId`, `lastPlayedAt: Long`, `playbackPositionMs: Long`, `durationMs: Long`, and `completed: Boolean`. |
-| `QueueItem` | `id: String` | Active playback queue. Tracks `episodeId`, `podcastId`, `position: Int`, and insertion source (`MANUAL`, `SMART_QUEUE`, `REFILL`). |
-| `DownloadedEpisodeEntity`| `episodeId: String` | Offline media tracking. Contains `localFilePath`, `totalBytes`, `downloadedBytes`, `downloadStatus`, and timestamps. |
-| `RssEpisodeEntity` | `id: String` | Cached episodes from direct RSS/Atom feeds with `rss:` prefix IDs. |
-| `EpisodeSupplementEntity`| `podcastId: String` | Supplementary episodes ingested from direct RSS feeds for shows whose directory listing is missing episodes. |
+| `user_preferences` | `UserPreferencesRepository` (`:core:prefs`) | Most settings |
+| `privacy_consent` | `ConsentManager` (`:core:catalog`) | Analytics consent |
+| `auto_download_background` | `AutoDownloadBackgroundSettings` (`:core:prefs`) | Background episode-check settings |
 
-### Migration Invariants
+Keys in `user_preferences` are snake_case and must not be renamed. Examples:
 
-Migrations are strictly sequential: `MIGRATION_12_13` through `MIGRATION_35_36`.
-* Migration `32 -> 33`: Introduced custom podcast genres and custom icons (`customGenre`, `customGenreIcon`).
-* Migration `33 -> 34`: Introduced `FolderEntity` and `PodcastFolderCrossRef`.
-* Migration `34 -> 35`: Added manual display ordering index to `PodcastFolderCrossRef`.
-* Migration `35 -> 36`: Added `showPodcastGrid` and adaptive sizing properties to `FolderEntity`.
+* Appearance: `theme_brand`, `theme_config`, `surface_style`, `use_dynamic_color`, `artwork_colors_enabled`, `font_roundness`, `navigation_style`
+* Library: `open_app_to`, `subscription_sort`, `subscription_manual_order`, `auto_organize_folders_enabled`
+* Playback: `playback_speed`, `skip_beginning_ms`, `skip_ending_ms`, `seek_backward_ms`, `seek_forward_ms`, `same_show_queue_only`
+* Downloads: `smart_downloads_enabled`, `smart_downloads_max_episodes`, `smart_downloads_storage_budget`, `smart_downloads_wifi_only`, `smart_downloads_charging_only`
+
+`UserPreferenceKeys` has the full list. Backups use camelCase field names for some of the same settings.
 
 ---
 
-## 2. Adaptive Ranking Database (`adaptive_ranking_database`)
+## 4. SharedPreferences files
 
-Owned strictly by `:core:ranking`. Completely isolated from the main catalog database.
+File names stay stable so older installs keep working. `PrefsFileMigrator` copies legacy `boxcast_*` files into their `boxlore_*` names on startup.
 
-* **Database File:** `adaptive_ranking_database`.
-* **Current Schema Version:** `1`.
-* **Entities:**
-  * `AdaptiveModelEntity`: Stores serializable covariance matrices ($A$, $A^{-1}$) and feature weight vectors ($b$, $\theta$) for the contextual bandit algorithm.
-  * `PreferenceFacetEntity`: Records exponential-decay taste meters across three categorical dimensions: `SHOW`, `GENRE`, and `PUBLISHER`.
-  * `RankingExposureEntity`: Logs candidate impression snapshots for reward attribution when user interactions occur.
-
----
-
-## 3. Jetpack DataStore (`user_preferences`)
-
-The primary configuration repository is `UserPreferencesRepository` in `:core:prefs`.
-
-* **Store Location:** `Context.userPreferencesDataStore` with file name `user_preferences`.
-* **Managed Preferences:**
-  * Visual styling: `themeBrand`, `themeConfig`, `surfaceStyle`, `useDynamicColor`, `fontRoundness`.
-  * Navigation: `openAppTo`, `subscriptionsTabStyle` (`TOP_HEADER` vs `BOTTOM_FLOATING`), `subscriptionsDefaultTab`.
-  * Audio controls: `skipBeginningMs`, `skipEndingMs`, `seekBackwardMs`, `seekForwardMs`, `sameShowQueueOnly`.
-  * Downloads: `smartDownloadsEnabled`, `smartDownloadsMaxEpisodes`, `smartDownloadsStorageBudget`, `smartDownloadsWifiOnly`.
-
----
-
-## 4. SharedPreferences File Allocations
-
-Shared preferences files remain stable to avoid invalidating legacy installations:
-
-| Filename | Responsible Component | Purpose |
+| File | Opened by | Purpose |
 | :--- | :--- | :--- |
-| `boxlore_prefs` | `BoxcastPrefs` | Fast-access key-value flags (migrated from `boxcast_prefs`). |
-| `boxlore_theme_fast_cache` | `UserPreferencesRepository` | Pre-Compose startup cache for zero-flicker theme initialization. |
-| `boxlore_analytics_prefs` | `AnalyticsHelper` | Consent states and client UUID. |
-| `boxlore_player` | `PlaybackRepository` | Active track position, player UI collapse states, and sleep timer. |
-| `android_auto_artwork_sources` | `AutoArtworkSourceStore` | URI lookup map for Android Auto collage providers. |
-| `boxlore_now_playing_widget` | `NowPlayingWidgetSnapshotStore` | Serialized JSON snapshot for Now Playing home widget. |
-| `boxlore_library_widget` | `LibraryWidgetSnapshotStore` | Serialized JSON snapshot for Library/Subscriptions widgets. |
-| `boxlore_api_config` | `BoxLoreAppRoot` | Base API URLs and public client key configuration. |
-| `boxlore_referrer_prefs` | `InstallReferrerManager` | First-install attribution parameters. |
+| `boxlore_prefs` | `BoxcastPrefs` | General flags (was `boxcast_prefs`) |
+| `boxlore_theme_fast_cache` | `UserPreferencesRepository` | Theme cache read before Compose starts, so the first frame has the right colours |
+| `boxlore_analytics_prefs` | `AnalyticsHelper` | Analytics consent state and the random analytics ID |
+| `boxlore_player` | `PlaybackRepository`, `PodcastRepository`, `AutoPlaybackResumptionHandler` | Player state for resuming |
+| `android_auto_artwork_sources` | `AutoArtworkSourceStore` | Artwork URIs for Android Auto collages |
+| `boxlore_now_playing_widget` | `NowPlayingWidgetSnapshotStore` | Last Now Playing widget snapshot |
+| `boxlore_library_widget` | `LibraryWidgetSnapshotStore` | Last Your Shows and New Episodes widget snapshot |
+| `boxlore_api_config` | `BoxLoreAppRoot` | API base URL and public client key |
+| `boxlore_referrer_prefs` | `InstallReferrerManager` | Install referrer parameters |
 
-The `PrefsFileMigrator` utility automatically migrates old `boxcast_*` preference files into modern `boxlore_*` files upon startup.
-
----
-
-## 5. Episode & Feed Identifier Schemes
-
-1. **Catalog Podcasts:** Positive numeric ID strings (e.g., `"12345"`).
-2. **Custom RSS Podcasts:** URLs hashed with a persistent prefix: `rss:<url>`.
-3. **RSS Episodes:** Stable negative 64-bit integer IDs computed from feed item GUIDs: `-1234567890`.
-4. **Episode Supplements:** Missing episodes discovered via direct RSS parsing retain the parent show's positive `podcastId`, while receiving negative supplement IDs.
+Other files include `adaptive_ranking_runtime` (`RankingRuntimeControls`), `content_catalog_cache` (`PodcastRepository`), `content_section_exposure_history` (`RecentSectionIntentStore`), `queue_skip_memory` (`QueueSkipMemory`) and the app-update preferences.
 
 ---
 
-## 6. Library Backup JSON Schema (Version 6)
+## 5. ID schemes
 
-The full backup engine (`LibraryBackupManager`) produces and consumes a structured JSON payload:
+1. **Catalog shows:** positive numeric Podcast Index IDs as strings, for example `"12345"`.
+2. **Shows added by RSS feed:** `rss:` followed by the SHA-256 hex of the normalised feed URL.
+3. **RSS episodes:** stable negative IDs hashed from the item GUID, else the enclosure URL, else date and title. An existing ID, or a matching positive Podcast Index ID, is reused.
+4. **Episode supplements:** keep the parent show's Podcast Index `podcastId` and use negative episode IDs. They are not `rss:` library rows.
+
+---
+
+## 6. Library backup
+
+`LibraryBackupManager` in `:core:catalog` writes and reads a JSON backup. The current format version is **6**.
+
+Top-level keys:
 
 ```json
 {
   "version": 6,
-  "subscriptions": [
-    {
-      "id": "1049281",
-      "title": "Android Developers Backstage",
-      "author": "Android Developers",
-      "feedUrl": "https://feeds.feedburner.com/AndroidDevelopersBackstage",
-      "imageUrl": "https://example.com/art.jpg",
-      "subscribed": true,
-      "customGenre": "Tech Engineering",
-      "customGenreIcon": "tech"
-    }
-  ],
-  "folders": [
-    {
-      "id": "e4b1c2a0-9c2b-4b2a-8d1e-5f8a7b6c5d4e",
-      "name": "Mobile Dev",
-      "icon": "code",
-      "displaySize": "FEATURED",
-      "linkedGenre": "Tech Engineering",
-      "showPodcastGrid": true,
-      "createdAt": 1725800000000,
-      "podcastIds": ["1049281"]
-    }
-  ],
-  "history": [
-    {
-      "episodeId": "987654321",
-      "podcastId": "1049281",
-      "lastPlayedAt": 1725810000000,
-      "playbackPositionMs": 842000,
-      "durationMs": 1820000,
-      "completed": false
-    }
-  ],
-  "globalPreferences": {
-    "themeConfig": "FOLLOW_SYSTEM",
-    "useDynamicColor": true,
-    "subscriptionsTabStyle": "TOP_HEADER",
-    "smartDownloadsEnabled": true,
-    "smartDownloadsMaxEpisodes": 5
-  },
-  "adaptiveRanking": {
-    "modelWeights": [0.12, 0.45, -0.08, 0.72],
-    "tasteFacets": [
-      { "facetType": "GENRE", "facetValue": "Technology", "affinityScore": 0.85 }
-    ]
-  },
-  "directFeedOptIns": [
-    {
-      "podcastId": "1049281",
-      "feedUrl": "https://feeds.feedburner.com/AndroidDevelopersBackstage"
-    }
-  ]
+  "subscriptions": [],
+  "history": [],
+  "folders": [],
+  "globalPreferences": {},
+  "adaptiveRanking": {},
+  "directFeedOptIns": null
 }
 ```
+
+* `subscriptions` and `history` are entity rows, including your tags, icons and per-show settings, history and likes.
+* `folders` holds each folder with its size and members.
+* `globalPreferences` covers sort orders, manual order and pins, and settings such as theme, lettering, navigation, seek, skip and Smart Downloads rules.
+* `adaptiveRanking` is `{version, models, facets, exposures}` from the ranking database.
+* `directFeedOptIns` is read on import but written as `null` on export, so it does not appear in new backups.
+
+OPML import and export cover subscriptions only.

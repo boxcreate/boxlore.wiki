@@ -1,10 +1,10 @@
-### [boxlore Wiki](Home)
+### [boxlore wiki](Home)
 
 * **[Home](Home)**
 
 ---
 
-#### Architecture & System Design
+#### How boxlore is built
 * **[System Architecture](Architecture)**
 * **[Data & Storage Contracts](Data-and-Storage-Contracts)**
 * **[Recommendation & Ranking](Recommendation-and-Ranking)**
@@ -12,15 +12,16 @@
 
 ---
 
-#### Features & Capabilities
-* **[Features Overview](Features)**
-* **[Subscription Folders](Features#1-subscription-folders--adaptive-layouts)**
-* **[Custom Tags & Icons](Features#2-custom-podcast-tags--icons)**
-* **[Podcasting 2.0 & Transcripts](Features#3-podcasting-20-compliance)**
-* **[Playback Engine](Features#4-audio--video-playback-engine)**
-* **[Smart Queue & Downloads](Features#5-smart-queue--smart-downloads)**
-* **[Backup & Restore](Features#8-full-library-backup--restore)**
+#### Features
+* **[Features overview](Features)**
+* **[Recommendations & discovery](Features#1-recommendations-and-discovery)**
+* **[Playback](Features#2-playback)**
+* **[Podcasting 2.0](Features#3-podcasting-20)**
+* **[Folders, tags & icons](Features#4-library-folders-tags-and-icons)**
+* **[Smart Queue & downloads](Features#5-smart-queue-and-downloads)**
+* **[Make it yours](Features#6-make-it-yours)**
+* **[Backup, sync & import](Features#8-backup-sync-and-import)**
 
 ---
 
-<sub>**boxlore** · Local-First Podcast Platform</sub>
+<sub>**boxlore** · Curious. Calm. Yours.</sub>
